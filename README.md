@@ -2,7 +2,7 @@
 
 [![Donate](https://img.shields.io/badge/Donate-PayPal-green.svg)](https://www.paypal.com/cgi-bin/webscr?cmd=_s-xclick&hosted_button_id=4JDQMB6MRJXQE&source=url)
 
-This package provides a performant way to extract domain names from URLs without using regular expressions or array manipulations.
+This package provides a performant way to extract domain names from URLs. It has no dependencies.
 
 Learn more about [What is a URL](https://developer.mozilla.org/en-US/docs/Learn/Common_questions/What_is_a_URL)
 
@@ -35,7 +35,7 @@ bun test:watch
 
 -   @param {Urls} urls ["https://www.google.com", "https://www.github.com"] or "https://www.google.com"
 -   @param {GetDomainOptions} opts `{ tld: true }` permit to get Top Level Domain like `*.co.uk`
--   @returns {Urls | Promise<Urls>} Returns URL(s) or a promise of URL(s) if the PSL lib is being used
+-   @returns {Urls | Promise<Urls>} Returns URL(s) or a promise of URL(s) if the `tld` option is being used
 
 ESM import
 
@@ -63,13 +63,9 @@ extractDomain(urls); // [ 'npmjs.com', 'example.com', 'example.com', 'npmjs.com'
 
 ## TLD support
 
-TLD support requires the optional dependency of the [`psl` library](https://www.npmjs.com/package/psl).
+The `tld` option uses the [Public Suffix List](https://publicsuffix.org/), which is a part of this package. It is a file of its own (about 40 kB with gzip) that loads the first time you use the option.
 
 Examples
-
-```bash
-npm i --save-optional psl
-```
 
 ```js
 const url =
@@ -85,14 +81,23 @@ extractDomain(url, { tld: true }).then(console.log);
 // example.co.uk
 ```
 
-Please note that using the tld flag may significantly slow down the process. Benchmark (old) results:
+The promise gives `null` if the host is not a domain that someone can register, like `localhost` or `co.uk`.
 
+To update the list:
+
+```bash
+$ npm run update-psl && npm run build
 ```
-# extract domain 10,000 times
-  end ~14 ms (0 s + 13572914 ns)
-# extract domain with tld 10,000 times
-  end ~4.29 s (4 s + 288108681 ns)
-```
+
+## Security
+
+The domain is always from the host that a browser, `fetch` or `new URL()` would connect to. For `http://example.com:80@evil.com/` that is `evil.com`.
+
+If you use it to decide which URLs to trust:
+
+-   Use the `tld` option. Without it, `a.co.uk` and `b.co.uk` are both `co.uk`.
+-   Check the scheme too. The domain of `javascript://example.com/%0Aalert(1)` is `example.com`.
+-   Give it the exact string that you will open, after you have added things like `https://`.
 
 ## Tests
 
@@ -119,3 +124,5 @@ Contributions are appreciated.
 ## License
 
 MIT-licensed. See LICENSE.
+
+The data in `public-suffix-list.js` is from the Public Suffix List and has the [MPL 2.0](https://mozilla.org/MPL/2.0/) license.

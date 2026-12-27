@@ -1,6 +1,6 @@
 {
   "name": "extract-domain",
-  "version": "5.0.2",
+  "version": "5.1.0",
   "description": "Extract domain name from URL",
   "type": "module",
   "source": "index.ts",
@@ -14,11 +14,12 @@
   "author": "Bjarne Oeverli",
   "license": "MIT",
   "scripts": {
-    "build": "npm run pretty && bunx --bun microbundle -i extractDomain -f esm index.ts",
+    "build": "npm run pretty && bunx --bun microbundle -i extractDomain -f esm -o dist/extract-domain.js --external ./public-suffix-list.js index.ts && cp public-suffix-list.js dist/",
     "test": "bun test tests/",
     "test:watch": "bun test --watch tests/",
     "pretty": "prettier --tab-width=4 --print-width=100 --single-quote --trailing-comma=es5 --write *.ts *.ts",
-    "benchmark": "bun run benchmark/benchmark.js"
+    "benchmark": "bun run benchmark/benchmark.js",
+    "update-psl": "node scripts/update-public-suffix-list.js"
   },
   "repository": {
     "type": "git",
@@ -41,14 +42,9 @@
     "node"
   ],
   "devDependencies": {
-    "@types/psl": "^1.1.0",
     "microbundle": "^0.15.1",
     "mocha": "^10.2.0",
     "nanobench": "^1.0.3",
-    "prettier": "^1.11.1",
-    "psl": "^1.9.0"
-  },
-  "peerDependencies": {
-    "psl": "^1.9.0"
+    "prettier": "^1.11.1"
   }
 }

@@ -133,3 +133,124 @@ test('should not support tld if options flag is used with false value', () => {
 
     assert.strictEqual(extractDomain('https://example.com', { tld: false }), 'example.com');
 });
+
+// Each URL goes to evil.com, so no answer can be example.com
+const disguised = [
+    'http://example.com:80@evil.com/',
+    'https://example.com:pass@evil.com/',
+    'https://user@example.com:80@evil.com/',
+    'https://evil.com\\@example.com/',
+    'https://evil.com\\.example.com/',
+    'HTTPS://evil.com\\@example.com/',
+    ' https://evil.com\\@example.com/',
+    'ht\ttps://evil.com\\@example.com/',
+    'https:\\\\evil.com\\@example.com/',
+    'https:evil.com/@example.com',
+    'https:/evil.com/@example.com',
+    'https:///evil.com/@example.com',
+    '//evil.com\\@example.com/',
+    '/\\evil.com/www.example.com',
+    'https://evil.com?@example.com/',
+    'https://evil.com#@example.com/',
+];
+
+test('should return the host the URL goes to, and not a domain in the user info or path', async () => {
+    for (const url of disguised) {
+        // Not an https base, because `https:evil.com` is a relative path there
+        assert.strictEqual(new URL(url, 'ws://base.test').hostname, 'evil.com', url);
+        assert.strictEqual(extractDomain(url), 'evil.com', url);
+        assert.strictEqual(await extractDomain(url, { tld: true }), 'evil.com', url);
+    }
+
+    assert.strictEqual(extractDomain('example.com:80@evil.com'), 'evil.com');
+    assert.strictEqual(
+        await extractDomain('https://sub.example.com:80@evil.co.uk/', { tld: true }),
+        'evil.co.uk'
+    );
+});
+
+test('should not look for a domain in the path if the host has no dot', async () => {
+    const hosts = {
+        'http://localhost/www.example.com': 'localhost',
+        'http://localhost:8080/www.example.com': 'localhost',
+        // 127.0.0.1 as one number
+        'http://2130706433/www.example.com': '2130706433',
+        'http://[::1]:80/www.example.com': '[::1]',
+        '2130706433://example.com': '2130706433',
+        'file:///home/www.example.com': '',
+    };
+
+    for (const url of Object.keys(hosts)) {
+        assert.strictEqual(extractDomain(url), hosts[url], url);
+        assert.strictEqual(await extractDomain(url, { tld: true }), null, url);
+    }
+});
+
+test('should not take the scheme from a host', () => {
+    assert.strictEqual(extractDomain('evil.com://example.com'), 'evil.com');
+    assert.strictEqual(extractDomain('jdbc:postgresql://db.example.com:5432/x'), 'example.com');
+    assert.strictEqual(extractDomain('sip:www.example.com'), 'example.com');
+    assert.strictEqual(extractDomain('mailto:me@example.com'), 'example.com');
+});
+
+test('should support domains without a scheme', () => {
+    assert.strictEqual(extractDomain('mother.com/q/s'), 'mother.com');
+    assert.strictEqual(extractDomain('www.example.com:80'), 'example.com');
+    assert.strictEqual(extractDomain('example.com?query=a.b'), 'example.com');
+    assert.strictEqual(extractDomain('//www.example.com/a.b'), 'example.com');
+    assert.strictEqual(extractDomain('localhost'), 'localhost');
+});
+
+test('should support a trailing dot', async () => {
+    assert.strictEqual(extractDomain('https://www.example.com./'), 'example.com');
+    assert.strictEqual(extractDomain('https://example.com.:80/'), 'example.com');
+    assert.strictEqual(extractDomain('https://example.com../'), '');
+    assert.strictEqual(
+        await extractDomain('https://www.example.co.uk./', { tld: true }),
+        'example.co.uk'
+    );
+});
+
+test('should throw if a value of the array is not a string', () => {
+    assert.throws(() => extractDomain(['https://example.com', ['wow']]), TypeError);
+    assert.throws(() => extractDomain([null], { tld: true }), TypeError);
+});
+
+test('should follow the rules of the Public Suffix List', async () => {
+    // From https://github.com/publicsuffix/list/blob/main/tests/tests.txt
+    const domains = {
+        com: null,
+        'WwW.example.COM': 'example.com',
+        'a.b.example.example': 'example.example',
+        'b.c.mm': 'b.c.mm',
+        'c.mm': null,
+        'a.b.c.mm': 'b.c.mm',
+        'www.ck': 'www.ck',
+        'www.www.ck': 'www.ck',
+        'test.ck': null,
+        'a.b.test.ck': 'b.test.ck',
+        'c.kobe.jp': null,
+        'a.b.c.kobe.jp': 'b.c.kobe.jp',
+        'www.city.kobe.jp': 'city.kobe.jp',
+        'www.食狮.公司.cn': '食狮.公司.cn',
+        'www.xn--85x722f.xn--55qx5d.cn': 'xn--85x722f.xn--55qx5d.cn',
+        'user.github.io': 'user.github.io',
+        // `eu-central-2.sagemaker.aws` has rules below it, but is not a rule
+        'a.b.studio.eu-central-2.sagemaker.aws': 'b.studio.eu-central-2.sagemaker.aws',
+        'exa mple.com': null,
+        'printer.local': null,
+    };
+
+    for (const host of Object.keys(domains)) {
+        assert.strictEqual(await extractDomain(host, { tld: true }), domains[host], host);
+    }
+});
+
+test('should return an array of promises if the tld option is used with an array', async () => {
+    const promises = extractDomain(['https://www.example.co.uk', 'https://github.com'], {
+        tld: true,
+    });
+
+    assert(promises.every((promise) => promise instanceof Promise));
+    assert.deepStrictEqual(await Promise.all(promises), ['example.co.uk', 'github.com']);
+});
